@@ -1,0 +1,147 @@
+{
+  "brand_identity": {
+    "name": "Open Evidence",
+    "mission": "Empowering medical researchers with AI-driven grant and protocol generation.",
+    "tone": "Authoritative, Precise, Clinical, Yet Human-Centric.",
+    "archetype": "The Swiss Clinical (Precision meets Biology)",
+    "keywords": ["Evidence", "Clarity", "Grant", "Protocol", "Research"]
+  },
+  "typography": {
+    "headings": {
+      "family": "Chivo, sans-serif",
+      "weights": ["400", "700", "900"],
+      "usage": "Use for H1-H3. Tight tracking (-0.02em) for H1.",
+      "fallback": "sans-serif"
+    },
+    "body": {
+      "family": "Manrope, sans-serif",
+      "weights": ["400", "500", "600"],
+      "usage": "Use for all paragraphs, inputs, and UI text.",
+      "fallback": "sans-serif"
+    },
+    "mono": {
+      "family": "JetBrains Mono, monospace",
+      "usage": "Use for NPI numbers, grant codes, and JSON data.",
+      "fallback": "monospace"
+    }
+  },
+  "colors": {
+    "primary": {
+      "base": "#0F172A",
+      "hover": "#1E293B",
+      "text": "#F8FAFC",
+      "description": "Deep Slate 900. Use for primary actions, sidebar, and headings."
+    },
+    "brand": {
+      "base": "#2563EB",
+      "light": "#EFF6FF",
+      "dark": "#1E40AF",
+      "description": "Royal Blue. Use for links, active states, and focus rings."
+    },
+    "accent": {
+      "base": "#0D9488",
+      "light": "#CCFBF1",
+      "description": "Teal. Use sparing for 'Success' or 'Verified' states (e.g. NPI Verified)."
+    },
+    "warning": {
+      "base": "#F59E0B",
+      "light": "#FFFBEB",
+      "description": "Amber. Use for 'Draft' states or 'Missing Requirements'."
+    },
+    "background": {
+      "app": "#F8FAFC",
+      "paper": "#FFFFFF",
+      "sidebar": "#FFFFFF"
+    },
+    "border": {
+      "light": "#E2E8F0",
+      "medium": "#CBD5E1",
+      "active": "#94A3B8"
+    }
+  },
+  "visual_enhancers": {
+    "radius": {
+      "default": "0.5rem",
+      "button": "9999px",
+      "card": "0.75rem",
+      "input": "0.5rem"
+    },
+    "shadows": {
+      "card": "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)",
+      "floating": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -2px rgb(0 0 0 / 0.05)",
+      "editor_paper": "0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)"
+    },
+    "gradients": {
+      "hero_overlay": "linear-gradient(to bottom, rgba(255,255,255,0) 0%, rgba(255,255,255,1) 100%)",
+      "subtle_glow": "radial-gradient(circle at 50% 50%, rgba(37,99,235,0.1) 0%, rgba(255,255,255,0) 70%)"
+    }
+  },
+  "component_strategies": {
+    "buttons": {
+      "primary": "bg-primary text-primary-foreground hover:bg-primary/90 rounded-full px-6 py-2 shadow-sm font-medium transition-transform active:scale-95",
+      "secondary": "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-full px-6 py-2 shadow-sm font-medium",
+      "ghost": "hover:bg-slate-100 text-slate-600 rounded-md px-3 py-2"
+    },
+    "cards": {
+      "dashboard": "bg-white border border-slate-200 rounded-xl p-6 shadow-sm hover:shadow-md transition-shadow duration-200",
+      "editor_paper": "bg-white border border-slate-200 rounded-none md:rounded-lg shadow-editor_paper min-h-[800px] max-w-[800px] mx-auto p-12"
+    },
+    "inputs": {
+      "default": "border-slate-200 focus:border-brand-base focus:ring-2 focus:ring-brand-light rounded-lg bg-white"
+    },
+    "sidebar": {
+      "container": "w-64 border-r border-slate-200 bg-white h-screen fixed left-0 top-0 hidden md:flex flex-col z-30",
+      "link": "flex items-center gap-3 px-3 py-2 text-slate-600 hover:text-brand-base hover:bg-brand-light rounded-md transition-colors"
+    }
+  },
+  "layout_grids": {
+    "marketing_bento": "grid grid-cols-1 md:grid-cols-12 gap-6 p-4 md:p-8 max-w-7xl mx-auto",
+    "dashboard_grid": "grid grid-cols-1 md:grid-cols-4 lg:grid-cols-6 gap-6",
+    "form_layout": "grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6"
+  },
+  "image_urls": {
+    "hero": {
+      "url": "https://images.unsplash.com/photo-1652787542567-f86c0b4c0269?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NjV8MHwxfHNlYXJjaHw0fHxtZWRpY2FsJTIwcmVzZWFyY2hlciUyMHdyaXRpbmd8ZW58MHx8fHwxNzcxODU5OTkzfDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Stethoscope on notebook, referencing medical research planning",
+      "position": "Landing Page Hero"
+    },
+    "feature_grant": {
+      "url": "https://images.unsplash.com/photo-1748280317551-affaec88027d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NjV8MHwxfHNlYXJjaHwxfHxtZWRpY2FsJTIwcmVzZWFyY2hlciUyMHdyaXRpbmd8ZW58MHx8fHwxNzcxODU5OTkzfDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Scientist writing notes in a lab environment",
+      "position": "Grant Application Section"
+    },
+    "feature_irb": {
+      "url": "https://images.unsplash.com/photo-1748280317815-c968973ea92a?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NjV8MHwxfHNlYXJjaHwyfHxtZWRpY2FsJTIwcmVzZWFyY2hlciUyMHdyaXRpbmd8ZW58MHx8fHwxNzcxODU5OTkzfDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Detailed labeling of test tubes, referencing precision",
+      "position": "IRB Protocol Section"
+    },
+    "profile_doctor": {
+      "url": "https://images.pexels.com/photos/18828741/pexels-photo-18828741.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Confident female doctor smiling",
+      "position": "Testimonials / User Profile Placeholder"
+    },
+    "ai_abstract": {
+      "url": "https://images.unsplash.com/photo-1618849876438-214fe4111de3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzh8MHwxfHNlYXJjaHwxfHxhYnN0cmFjdCUyMGdlb21ldHJpYyUyMHJpc2luZyUyMHVwd2FyZCUyMGxpZ2h0JTIwYnJpZ2h0fGVufDB8fHx8MTc3MTg2MDAxMnww&ixlib=rb-4.1.0&q=85",
+      "alt": "Abstract light rising, referencing AI generation and insight",
+      "position": "AI Generation Loading State / Background"
+    }
+  },
+  "motion": {
+    "page_transition": "initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.3 }}",
+    "hover_lift": "hover:-translate-y-1 transition-transform duration-200",
+    "loading_pulse": "animate-pulse"
+  },
+  "accessibility": {
+    "contrast_check": "Ensure text-slate-500 is not used on white backgrounds for critical text. Use text-slate-600 minimum.",
+    "focus_states": "All interactive elements must have visible focus:ring-2 focus:ring-brand-base focus:ring-offset-2.",
+    "aria_labels": "Required for all icon-only buttons (e.g., Edit, Delete, Close)."
+  },
+  "universal_guidelines": [
+    "Do not use generic teal (#1B93A4) for dashboards. Use Slate or Brand Blue.",
+    "Do not use Inter for Headings. Use Chivo.",
+    "Always use 'Pill' shape for primary buttons to differentiate from inputs.",
+    "In the Document Editor, use a 'Paper' metaphor (white box on gray bg) to simulate the final PDF output.",
+    "Ensure 'NPI' and 'License Number' fields use monospace font for clarity."
+  ],
+  "instructions_to_main_agent": "Implement the Dashboard layout using a fixed sidebar on desktop and a sheet/drawer on mobile. The 'Editor' page should feel like Google Docs or Notion - clean, central focus, with a toolbar on top. Use the 'ai_abstract' image as a subtle background for the 'Generating...' state overlay."
+}
