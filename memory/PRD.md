@@ -1,29 +1,32 @@
-# Open Evidence - IRB Protocol & Grant Application Generator
+# ProtocolForge - IRB Protocol & Grant Application Generator
 
 ## Original Problem Statement
-Create a web app that uses physician credentials on open evidence to create IRB protocols and grant applications (specified to the grant based on information available on the internet). Output should be offered in word document and pdf.
+Create a web app that uses physician credentials to create IRB protocols and grant applications (specified to the grant based on information available on the internet). Output should be offered in word document and pdf.
 
 ## User Choices
 - **AI Integration**: OpenAI GPT-5.2 for content generation
-- **Credential Verification**: Manual NPI input (Open Evidence API not publicly available)
+- **Credential Verification**: NPI validation via NPPES Registry API
 - **Grant Types**: NIH R01, R21, K Awards, NSF, Foundation, Custom grants with upload capability
-- **Authentication**: Emergent-managed Google OAuth (Apple/Institutional placeholders for future)
+- **Authentication**: Emergent-managed Google OAuth + Apple/Institutional SSO placeholders
 - **Export Formats**: Word (.docx) and PDF
 
 ## Architecture
 
 ### Backend (FastAPI + MongoDB)
 - Authentication via Emergent Google OAuth
-- MongoDB collections: users, user_sessions, credentials, irb_protocols, grants, custom_grants
+- NPI validation via NPPES Registry API (CMS Government API)
+- MongoDB collections: users, user_sessions, credentials, irb_protocols, grants, custom_grants, document_versions
 - AI generation using emergentintegrations library with GPT-5.2
 - Document export using python-docx and reportlab
+- Version history tracking for all documents
+- Collaboration system with owner/editor/viewer roles
 
 ### Frontend (React + Shadcn UI)
-- Landing page with product overview
-- Dashboard with document overview
-- Profile page with physician credentials form
-- IRB Protocol editor with 9 sections and AI generation
-- Grant Application editor with 7 sections and AI generation
+- Landing page with Google, Apple (placeholder), Institutional SSO (placeholder) login options
+- Dashboard with document overview and statistics
+- Profile page with NPI validation and credentials form
+- IRB Protocol editor with 9 sections, AI generation, version history, and collaboration
+- Grant Application editor with 7 sections and same features
 - Custom Grants upload page
 - Export functionality for Word/PDF
 
@@ -31,19 +34,23 @@ Create a web app that uses physician credentials on open evidence to create IRB 
 1. **Physician Researchers**: Primary users creating IRB protocols for clinical studies
 2. **Academic Faculty**: Creating grant applications for NIH, NSF funding
 3. **Research Coordinators**: Managing multiple protocols and applications
+4. **Collaborative Teams**: Multiple researchers working on shared documents
 
 ## Core Requirements (Static)
 - [x] Physician credential entry (NPI, institution, department, specialty)
+- [x] NPI validation via NPPES Registry
 - [x] IRB Protocol generation with all standard sections
 - [x] Grant application generation for multiple funding types
 - [x] AI-powered content generation using GPT-5.2
 - [x] Word document export
 - [x] PDF export
 - [x] User authentication and session management
+- [x] Document versioning and history
+- [x] Collaboration with team members
 
-## What's Been Implemented (Feb 23, 2026)
+## What's Been Implemented (Feb 24, 2026)
 
-### Backend
+### Phase 1 - MVP (Complete)
 - Complete FastAPI server with all CRUD endpoints
 - Emergent Google OAuth integration
 - Physician credentials management
@@ -54,44 +61,52 @@ Create a web app that uses physician credentials on open evidence to create IRB 
 - Word and PDF export for both document types
 - Dashboard statistics endpoint
 
-### Frontend
-- Professional landing page with hero section
-- Dashboard with statistics and recent documents
-- Profile page with credentials form
-- IRB Protocol list and editor with tabbed sections
-- Grant Application list and editor with tabbed sections
-- Custom Grants page with template upload
-- AI generation buttons in all editors
-- Export buttons for Word/PDF
-- Responsive design with sidebar navigation
+### Phase 2 - Enhanced Features (Complete)
+- **Rebranding**: Changed from "Open Evidence" to "ProtocolForge"
+- **NPI Validation**: Real-time validation against NPPES Registry API
+  - Returns provider name, specialty, organization, address
+  - Auto-fills form fields from NPPES data
+- **Apple Sign-In**: Placeholder with informative message
+- **Institutional SSO**: Placeholder for partnership setup
+- **Document Versioning**: 
+  - Automatic version creation on save
+  - Version history sheet with timestamps
+  - Version comparison (planned)
+- **Collaboration Features**:
+  - Add collaborators by email
+  - Role-based access (owner, editor, viewer)
+  - Remove collaborators (owner only)
+  - Shared document access
 
 ## P0/P1/P2 Features
 
-### P0 (MVP Complete)
+### P0 (MVP - Complete)
 - [x] User authentication
-- [x] Physician credentials
+- [x] Physician credentials with NPI validation
 - [x] IRB Protocol creation and editing
 - [x] Grant Application creation and editing
 - [x] AI content generation
 - [x] Document export
 
-### P1 (Next Phase)
-- [ ] Apple Sign-In integration
-- [ ] Institutional SSO integration
-- [ ] Document versioning and history
-- [ ] Collaboration features
-- [ ] Document templates library
+### P1 (Enhanced - Complete)
+- [x] NPI validation via NPPES API
+- [x] Document versioning and history
+- [x] Collaboration features
+- [x] Apple Sign-In placeholder
+- [x] Institutional SSO placeholder
 
 ### P2 (Future)
-- [ ] Open Evidence API integration (when available)
-- [ ] NPI verification via NPPES API
-- [ ] Batch document processing
+- [ ] Full Apple Sign-In integration (requires Apple Developer account)
+- [ ] Institutional SSO partnerships (SAML/OAuth)
+- [ ] Version comparison/diff view
+- [ ] Real-time collaborative editing
+- [ ] Document templates library
 - [ ] Analytics dashboard
 - [ ] Mobile app
 
 ## Next Tasks
-1. Add Apple Sign-In authentication option
-2. Implement document versioning
-3. Add NPI validation via NPPES API
+1. Partner with institutions for SSO integration
+2. Apply for Apple Developer account for Sign-In
+3. Add version diff/comparison view
 4. Create template library for common protocols
-5. Add collaboration features for team editing
+5. Add real-time collaborative editing (WebSockets)
