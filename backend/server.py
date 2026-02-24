@@ -12,6 +12,7 @@ import uuid
 from datetime import datetime, timezone, timedelta
 import httpx
 from io import BytesIO
+import copy
 
 # Document generation imports
 from docx import Document
@@ -36,8 +37,11 @@ db = client[os.environ['DB_NAME']]
 # Get LLM key
 EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY')
 
+# NPPES API for NPI validation
+NPPES_API_URL = "https://npiregistry.cms.hhs.gov/api/"
+
 # Create the main app
-app = FastAPI(title="IRB Protocol & Grant Application Generator")
+app = FastAPI(title="ProtocolForge - IRB Protocol & Grant Application Generator")
 
 # Create router with /api prefix
 api_router = APIRouter(prefix="/api")
@@ -61,11 +65,24 @@ class UserBase(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
+class NPIValidationResult(BaseModel):
+    valid: bool
+    npi: str
+    provider_name: Optional[str] = None
+    credential: Optional[str] = None
+    specialty: Optional[str] = None
+    organization: Optional[str] = None
+    address: Optional[str] = None
+    error: Optional[str] = None
+
+
 class PhysicianCredentials(BaseModel):
     model_config = ConfigDict(extra="ignore")
     credential_id: str = Field(default_factory=lambda: f"cred_{uuid.uuid4().hex[:12]}")
     user_id: str
     npi_number: str
+    npi_verified: bool = False
+    npi_provider_name: Optional[str] = None
     institution: str
     department: str
     specialty: str
@@ -89,6 +106,26 @@ class CredentialCreate(BaseModel):
     years_experience: Optional[int] = None
 
 
+class DocumentVersion(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    version_id: str = Field(default_factory=lambda: f"ver_{uuid.uuid4().hex[:12]}")
+    document_type: str  # irb or grant
+    document_id: str
+    version_number: int
+    created_by: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    changes_summary: Optional[str] = None
+    content_snapshot: Dict[str, Any] = Field(default_factory=dict)
+
+
+class Collaborator(BaseModel):
+    user_id: str
+    email: str
+    name: str
+    role: str  # owner, editor, viewer
+    added_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
 class IRBProtocol(BaseModel):
     model_config = ConfigDict(extra="ignore")
     protocol_id: str = Field(default_factory=lambda: f"irb_{uuid.uuid4().hex[:12]}")
@@ -96,6 +133,10 @@ class IRBProtocol(BaseModel):
     title: str
     status: str = "draft"  # draft, in_review, approved
     study_type: str  # biomedical, social_behavioral, data_only
+    current_version: int = 1
+    
+    # Collaboration
+    collaborators: List[Collaborator] = Field(default_factory=list)
     
     # Protocol sections
     background: Optional[str] = None
@@ -139,6 +180,10 @@ class GrantApplication(BaseModel):
     grant_type: str  # nih_r01, nih_r21, nih_k, nsf, foundation, custom
     status: str = "draft"
     custom_grant_id: Optional[str] = None
+    current_version: int = 1
+    
+    # Collaboration
+    collaborators: List[Collaborator] = Field(default_factory=list)
     
     # Grant sections
     specific_aims: Optional[str] = None
@@ -200,6 +245,11 @@ class AIGenerationRequest(BaseModel):
     context: Optional[Dict[str, Any]] = None
 
 
+class AddCollaboratorRequest(BaseModel):
+    email: str
+    role: str = "editor"  # editor or viewer
+
+
 # ==================== AUTH HELPERS ====================
 
 async def get_current_user(request: Request) -> dict:
@@ -239,6 +289,96 @@ async def get_current_user(request: Request) -> dict:
         raise HTTPException(status_code=401, detail="User not found")
     
     return user_doc
+
+
+# ==================== NPI VALIDATION ====================
+
+@api_router.get("/npi/validate/{npi_number}")
+async def validate_npi(npi_number: str, request: Request):
+    """Validate NPI number against NPPES registry"""
+    await get_current_user(request)  # Ensure authenticated
+    
+    if not npi_number or len(npi_number) != 10 or not npi_number.isdigit():
+        return NPIValidationResult(
+            valid=False,
+            npi=npi_number,
+            error="NPI must be exactly 10 digits"
+        )
+    
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client_http:
+            response = await client_http.get(
+                NPPES_API_URL,
+                params={"number": npi_number, "version": "2.1"}
+            )
+            
+            if response.status_code != 200:
+                return NPIValidationResult(
+                    valid=False,
+                    npi=npi_number,
+                    error="Failed to connect to NPPES registry"
+                )
+            
+            data = response.json()
+            
+            if data.get("result_count", 0) == 0:
+                return NPIValidationResult(
+                    valid=False,
+                    npi=npi_number,
+                    error="NPI not found in NPPES registry"
+                )
+            
+            result = data["results"][0]
+            basic = result.get("basic", {})
+            taxonomies = result.get("taxonomies", [])
+            addresses = result.get("addresses", [])
+            
+            # Get provider name
+            provider_name = None
+            if basic.get("organization_name"):
+                provider_name = basic["organization_name"]
+            else:
+                first_name = basic.get("first_name", "")
+                last_name = basic.get("last_name", "")
+                provider_name = f"{first_name} {last_name}".strip()
+            
+            # Get credential
+            credential = basic.get("credential", "")
+            
+            # Get specialty from taxonomy
+            specialty = None
+            if taxonomies:
+                primary_taxonomy = next((t for t in taxonomies if t.get("primary")), taxonomies[0])
+                specialty = primary_taxonomy.get("desc", "")
+            
+            # Get organization
+            organization = basic.get("organization_name", "")
+            
+            # Get address
+            address = None
+            if addresses:
+                addr = addresses[0]
+                city = addr.get("city", "")
+                state = addr.get("state", "")
+                address = f"{city}, {state}" if city and state else None
+            
+            return NPIValidationResult(
+                valid=True,
+                npi=npi_number,
+                provider_name=provider_name,
+                credential=credential,
+                specialty=specialty,
+                organization=organization,
+                address=address
+            )
+            
+    except Exception as e:
+        logger.error(f"NPI validation error: {str(e)}")
+        return NPIValidationResult(
+            valid=False,
+            npi=npi_number,
+            error=f"Validation error: {str(e)}"
+        )
 
 
 # ==================== AUTH ROUTES ====================
@@ -330,8 +470,13 @@ async def logout(request: Request, response: Response):
 
 @api_router.post("/credentials", response_model=dict)
 async def create_credentials(cred: CredentialCreate, request: Request):
-    """Create or update physician credentials"""
+    """Create or update physician credentials with NPI validation"""
     user = await get_current_user(request)
+    
+    # Validate NPI
+    npi_result = await validate_npi(cred.npi_number, request)
+    npi_verified = npi_result.valid if hasattr(npi_result, 'valid') else npi_result.get('valid', False)
+    npi_provider_name = npi_result.provider_name if hasattr(npi_result, 'provider_name') else npi_result.get('provider_name')
     
     existing = await db.credentials.find_one(
         {"user_id": user["user_id"]},
@@ -343,6 +488,8 @@ async def create_credentials(cred: CredentialCreate, request: Request):
             {"user_id": user["user_id"]},
             {"$set": {
                 **cred.model_dump(),
+                "npi_verified": npi_verified,
+                "npi_provider_name": npi_provider_name,
                 "updated_at": datetime.now(timezone.utc).isoformat()
             }}
         )
@@ -354,6 +501,8 @@ async def create_credentials(cred: CredentialCreate, request: Request):
     
     cred_obj = PhysicianCredentials(
         user_id=user["user_id"],
+        npi_verified=npi_verified,
+        npi_provider_name=npi_provider_name,
         **cred.model_dump()
     )
     doc = cred_obj.model_dump()
@@ -381,6 +530,33 @@ async def get_credentials(request: Request):
     return cred
 
 
+# ==================== VERSION HISTORY HELPERS ====================
+
+async def save_version(document_type: str, document_id: str, user_id: str, content: dict, changes_summary: str = None):
+    """Save a version snapshot of the document"""
+    # Get current version number
+    latest_version = await db.document_versions.find_one(
+        {"document_type": document_type, "document_id": document_id},
+        sort=[("version_number", -1)]
+    )
+    version_number = (latest_version["version_number"] + 1) if latest_version else 1
+    
+    version = DocumentVersion(
+        document_type=document_type,
+        document_id=document_id,
+        version_number=version_number,
+        created_by=user_id,
+        changes_summary=changes_summary,
+        content_snapshot=content
+    )
+    
+    doc = version.model_dump()
+    doc["created_at"] = doc["created_at"].isoformat()
+    await db.document_versions.insert_one(doc)
+    
+    return version_number
+
+
 # ==================== IRB PROTOCOL ROUTES ====================
 
 @api_router.post("/irb-protocols", response_model=dict)
@@ -388,17 +564,32 @@ async def create_irb_protocol(protocol: IRBProtocolCreate, request: Request):
     """Create new IRB protocol"""
     user = await get_current_user(request)
     
+    # Create initial collaborator (owner)
+    owner = Collaborator(
+        user_id=user["user_id"],
+        email=user["email"],
+        name=user.get("name", ""),
+        role="owner"
+    )
+    
     protocol_obj = IRBProtocol(
         user_id=user["user_id"],
         title=protocol.title,
-        study_type=protocol.study_type
+        study_type=protocol.study_type,
+        collaborators=[owner]
     )
     
     doc = protocol_obj.model_dump()
     doc["created_at"] = doc["created_at"].isoformat()
     doc["updated_at"] = doc["updated_at"].isoformat()
+    for collab in doc["collaborators"]:
+        collab["added_at"] = collab["added_at"].isoformat()
     
     await db.irb_protocols.insert_one(doc)
+    
+    # Save initial version
+    await save_version("irb", protocol_obj.protocol_id, user["user_id"], doc, "Initial creation")
+    
     result = await db.irb_protocols.find_one(
         {"protocol_id": protocol_obj.protocol_id},
         {"_id": 0}
@@ -408,13 +599,17 @@ async def create_irb_protocol(protocol: IRBProtocolCreate, request: Request):
 
 @api_router.get("/irb-protocols")
 async def get_irb_protocols(request: Request):
-    """Get all IRB protocols for current user"""
+    """Get all IRB protocols for current user (owned or collaborated)"""
     user = await get_current_user(request)
     
+    # Get protocols where user is owner or collaborator
     protocols = await db.irb_protocols.find(
-        {"user_id": user["user_id"]},
+        {"$or": [
+            {"user_id": user["user_id"]},
+            {"collaborators.user_id": user["user_id"]}
+        ]},
         {"_id": 0}
-    ).sort("created_at", -1).to_list(100)
+    ).sort("updated_at", -1).to_list(100)
     
     return protocols
 
@@ -425,7 +620,10 @@ async def get_irb_protocol(protocol_id: str, request: Request):
     user = await get_current_user(request)
     
     protocol = await db.irb_protocols.find_one(
-        {"protocol_id": protocol_id, "user_id": user["user_id"]},
+        {"protocol_id": protocol_id, "$or": [
+            {"user_id": user["user_id"]},
+            {"collaborators.user_id": user["user_id"]}
+        ]},
         {"_id": 0}
     )
     
@@ -437,14 +635,30 @@ async def get_irb_protocol(protocol_id: str, request: Request):
 
 @api_router.put("/irb-protocols/{protocol_id}")
 async def update_irb_protocol(protocol_id: str, update: IRBProtocolUpdate, request: Request):
-    """Update IRB protocol"""
+    """Update IRB protocol and save version"""
     user = await get_current_user(request)
+    
+    # Check access
+    protocol = await db.irb_protocols.find_one(
+        {"protocol_id": protocol_id, "$or": [
+            {"user_id": user["user_id"]},
+            {"collaborators.user_id": user["user_id"], "collaborators.role": {"$in": ["owner", "editor"]}}
+        ]},
+        {"_id": 0}
+    )
+    
+    if not protocol:
+        raise HTTPException(status_code=404, detail="Protocol not found or access denied")
     
     update_dict = {k: v for k, v in update.model_dump().items() if v is not None}
     update_dict["updated_at"] = datetime.now(timezone.utc).isoformat()
     
+    # Increment version
+    new_version = protocol.get("current_version", 1) + 1
+    update_dict["current_version"] = new_version
+    
     result = await db.irb_protocols.update_one(
-        {"protocol_id": protocol_id, "user_id": user["user_id"]},
+        {"protocol_id": protocol_id},
         {"$set": update_dict}
     )
     
@@ -455,12 +669,16 @@ async def update_irb_protocol(protocol_id: str, update: IRBProtocolUpdate, reque
         {"protocol_id": protocol_id},
         {"_id": 0}
     )
+    
+    # Save version
+    await save_version("irb", protocol_id, user["user_id"], updated, f"Updated by {user.get('name', user['email'])}")
+    
     return updated
 
 
 @api_router.delete("/irb-protocols/{protocol_id}")
 async def delete_irb_protocol(protocol_id: str, request: Request):
-    """Delete IRB protocol"""
+    """Delete IRB protocol (owner only)"""
     user = await get_current_user(request)
     
     result = await db.irb_protocols.delete_one(
@@ -468,9 +686,128 @@ async def delete_irb_protocol(protocol_id: str, request: Request):
     )
     
     if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Protocol not found")
+        raise HTTPException(status_code=404, detail="Protocol not found or not owner")
+    
+    # Delete versions
+    await db.document_versions.delete_many({"document_type": "irb", "document_id": protocol_id})
     
     return {"message": "Protocol deleted"}
+
+
+@api_router.get("/irb-protocols/{protocol_id}/versions")
+async def get_irb_versions(protocol_id: str, request: Request):
+    """Get version history for IRB protocol"""
+    user = await get_current_user(request)
+    
+    # Check access
+    protocol = await db.irb_protocols.find_one(
+        {"protocol_id": protocol_id, "$or": [
+            {"user_id": user["user_id"]},
+            {"collaborators.user_id": user["user_id"]}
+        ]}
+    )
+    
+    if not protocol:
+        raise HTTPException(status_code=404, detail="Protocol not found")
+    
+    versions = await db.document_versions.find(
+        {"document_type": "irb", "document_id": protocol_id},
+        {"_id": 0, "content_snapshot": 0}
+    ).sort("version_number", -1).to_list(50)
+    
+    return versions
+
+
+@api_router.get("/irb-protocols/{protocol_id}/versions/{version_number}")
+async def get_irb_version(protocol_id: str, version_number: int, request: Request):
+    """Get specific version of IRB protocol"""
+    user = await get_current_user(request)
+    
+    # Check access
+    protocol = await db.irb_protocols.find_one(
+        {"protocol_id": protocol_id, "$or": [
+            {"user_id": user["user_id"]},
+            {"collaborators.user_id": user["user_id"]}
+        ]}
+    )
+    
+    if not protocol:
+        raise HTTPException(status_code=404, detail="Protocol not found")
+    
+    version = await db.document_versions.find_one(
+        {"document_type": "irb", "document_id": protocol_id, "version_number": version_number},
+        {"_id": 0}
+    )
+    
+    if not version:
+        raise HTTPException(status_code=404, detail="Version not found")
+    
+    return version
+
+
+@api_router.post("/irb-protocols/{protocol_id}/collaborators")
+async def add_irb_collaborator(protocol_id: str, collab_req: AddCollaboratorRequest, request: Request):
+    """Add collaborator to IRB protocol"""
+    user = await get_current_user(request)
+    
+    # Check if user is owner
+    protocol = await db.irb_protocols.find_one(
+        {"protocol_id": protocol_id, "user_id": user["user_id"]},
+        {"_id": 0}
+    )
+    
+    if not protocol:
+        raise HTTPException(status_code=404, detail="Protocol not found or not owner")
+    
+    # Find user by email
+    collab_user = await db.users.find_one({"email": collab_req.email}, {"_id": 0})
+    
+    if not collab_user:
+        raise HTTPException(status_code=404, detail="User not found with that email")
+    
+    # Check if already a collaborator
+    existing_collabs = protocol.get("collaborators", [])
+    if any(c.get("email") == collab_req.email for c in existing_collabs):
+        raise HTTPException(status_code=400, detail="User is already a collaborator")
+    
+    new_collab = {
+        "user_id": collab_user["user_id"],
+        "email": collab_user["email"],
+        "name": collab_user.get("name", ""),
+        "role": collab_req.role,
+        "added_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    await db.irb_protocols.update_one(
+        {"protocol_id": protocol_id},
+        {"$push": {"collaborators": new_collab}}
+    )
+    
+    updated = await db.irb_protocols.find_one({"protocol_id": protocol_id}, {"_id": 0})
+    return updated
+
+
+@api_router.delete("/irb-protocols/{protocol_id}/collaborators/{collab_user_id}")
+async def remove_irb_collaborator(protocol_id: str, collab_user_id: str, request: Request):
+    """Remove collaborator from IRB protocol"""
+    user = await get_current_user(request)
+    
+    # Check if user is owner
+    protocol = await db.irb_protocols.find_one(
+        {"protocol_id": protocol_id, "user_id": user["user_id"]},
+        {"_id": 0}
+    )
+    
+    if not protocol:
+        raise HTTPException(status_code=404, detail="Protocol not found or not owner")
+    
+    await db.irb_protocols.update_one(
+        {"protocol_id": protocol_id},
+        {"$pull": {"collaborators": {"user_id": collab_user_id, "role": {"$ne": "owner"}}}}
+    )
+    
+    updated = await db.irb_protocols.find_one({"protocol_id": protocol_id}, {"_id": 0})
+    return updated
 
 
 # ==================== GRANT APPLICATION ROUTES ====================
@@ -480,18 +817,33 @@ async def create_grant(grant: GrantApplicationCreate, request: Request):
     """Create new grant application"""
     user = await get_current_user(request)
     
+    # Create initial collaborator (owner)
+    owner = Collaborator(
+        user_id=user["user_id"],
+        email=user["email"],
+        name=user.get("name", ""),
+        role="owner"
+    )
+    
     grant_obj = GrantApplication(
         user_id=user["user_id"],
         title=grant.title,
         grant_type=grant.grant_type,
-        custom_grant_id=grant.custom_grant_id
+        custom_grant_id=grant.custom_grant_id,
+        collaborators=[owner]
     )
     
     doc = grant_obj.model_dump()
     doc["created_at"] = doc["created_at"].isoformat()
     doc["updated_at"] = doc["updated_at"].isoformat()
+    for collab in doc["collaborators"]:
+        collab["added_at"] = collab["added_at"].isoformat()
     
     await db.grants.insert_one(doc)
+    
+    # Save initial version
+    await save_version("grant", grant_obj.grant_id, user["user_id"], doc, "Initial creation")
+    
     result = await db.grants.find_one(
         {"grant_id": grant_obj.grant_id},
         {"_id": 0}
@@ -501,13 +853,16 @@ async def create_grant(grant: GrantApplicationCreate, request: Request):
 
 @api_router.get("/grants")
 async def get_grants(request: Request):
-    """Get all grants for current user"""
+    """Get all grants for current user (owned or collaborated)"""
     user = await get_current_user(request)
     
     grants = await db.grants.find(
-        {"user_id": user["user_id"]},
+        {"$or": [
+            {"user_id": user["user_id"]},
+            {"collaborators.user_id": user["user_id"]}
+        ]},
         {"_id": 0}
-    ).sort("created_at", -1).to_list(100)
+    ).sort("updated_at", -1).to_list(100)
     
     return grants
 
@@ -518,7 +873,10 @@ async def get_grant(grant_id: str, request: Request):
     user = await get_current_user(request)
     
     grant = await db.grants.find_one(
-        {"grant_id": grant_id, "user_id": user["user_id"]},
+        {"grant_id": grant_id, "$or": [
+            {"user_id": user["user_id"]},
+            {"collaborators.user_id": user["user_id"]}
+        ]},
         {"_id": 0}
     )
     
@@ -530,14 +888,30 @@ async def get_grant(grant_id: str, request: Request):
 
 @api_router.put("/grants/{grant_id}")
 async def update_grant(grant_id: str, update: GrantApplicationUpdate, request: Request):
-    """Update grant application"""
+    """Update grant application and save version"""
     user = await get_current_user(request)
+    
+    # Check access
+    grant = await db.grants.find_one(
+        {"grant_id": grant_id, "$or": [
+            {"user_id": user["user_id"]},
+            {"collaborators.user_id": user["user_id"], "collaborators.role": {"$in": ["owner", "editor"]}}
+        ]},
+        {"_id": 0}
+    )
+    
+    if not grant:
+        raise HTTPException(status_code=404, detail="Grant not found or access denied")
     
     update_dict = {k: v for k, v in update.model_dump().items() if v is not None}
     update_dict["updated_at"] = datetime.now(timezone.utc).isoformat()
     
+    # Increment version
+    new_version = grant.get("current_version", 1) + 1
+    update_dict["current_version"] = new_version
+    
     result = await db.grants.update_one(
-        {"grant_id": grant_id, "user_id": user["user_id"]},
+        {"grant_id": grant_id},
         {"$set": update_dict}
     )
     
@@ -548,12 +922,16 @@ async def update_grant(grant_id: str, update: GrantApplicationUpdate, request: R
         {"grant_id": grant_id},
         {"_id": 0}
     )
+    
+    # Save version
+    await save_version("grant", grant_id, user["user_id"], updated, f"Updated by {user.get('name', user['email'])}")
+    
     return updated
 
 
 @api_router.delete("/grants/{grant_id}")
 async def delete_grant(grant_id: str, request: Request):
-    """Delete grant"""
+    """Delete grant (owner only)"""
     user = await get_current_user(request)
     
     result = await db.grants.delete_one(
@@ -561,9 +939,74 @@ async def delete_grant(grant_id: str, request: Request):
     )
     
     if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Grant not found")
+        raise HTTPException(status_code=404, detail="Grant not found or not owner")
+    
+    # Delete versions
+    await db.document_versions.delete_many({"document_type": "grant", "document_id": grant_id})
     
     return {"message": "Grant deleted"}
+
+
+@api_router.get("/grants/{grant_id}/versions")
+async def get_grant_versions(grant_id: str, request: Request):
+    """Get version history for grant"""
+    user = await get_current_user(request)
+    
+    grant = await db.grants.find_one(
+        {"grant_id": grant_id, "$or": [
+            {"user_id": user["user_id"]},
+            {"collaborators.user_id": user["user_id"]}
+        ]}
+    )
+    
+    if not grant:
+        raise HTTPException(status_code=404, detail="Grant not found")
+    
+    versions = await db.document_versions.find(
+        {"document_type": "grant", "document_id": grant_id},
+        {"_id": 0, "content_snapshot": 0}
+    ).sort("version_number", -1).to_list(50)
+    
+    return versions
+
+
+@api_router.post("/grants/{grant_id}/collaborators")
+async def add_grant_collaborator(grant_id: str, collab_req: AddCollaboratorRequest, request: Request):
+    """Add collaborator to grant"""
+    user = await get_current_user(request)
+    
+    grant = await db.grants.find_one(
+        {"grant_id": grant_id, "user_id": user["user_id"]},
+        {"_id": 0}
+    )
+    
+    if not grant:
+        raise HTTPException(status_code=404, detail="Grant not found or not owner")
+    
+    collab_user = await db.users.find_one({"email": collab_req.email}, {"_id": 0})
+    
+    if not collab_user:
+        raise HTTPException(status_code=404, detail="User not found with that email")
+    
+    existing_collabs = grant.get("collaborators", [])
+    if any(c.get("email") == collab_req.email for c in existing_collabs):
+        raise HTTPException(status_code=400, detail="User is already a collaborator")
+    
+    new_collab = {
+        "user_id": collab_user["user_id"],
+        "email": collab_user["email"],
+        "name": collab_user.get("name", ""),
+        "role": collab_req.role,
+        "added_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    await db.grants.update_one(
+        {"grant_id": grant_id},
+        {"$push": {"collaborators": new_collab}}
+    )
+    
+    updated = await db.grants.find_one({"grant_id": grant_id}, {"_id": 0})
+    return updated
 
 
 # ==================== CUSTOM GRANT ROUTES ====================
@@ -650,18 +1093,23 @@ async def generate_content(gen_request: AIGenerationRequest, request: Request):
     if credentials:
         cred_context = f"""
 Principal Investigator Information:
+- Name: {credentials.get('npi_provider_name', user.get('name', 'N/A'))}
 - Institution: {credentials.get('institution', 'N/A')}
 - Department: {credentials.get('department', 'N/A')}
 - Specialty: {credentials.get('specialty', 'N/A')}
 - Position: {credentials.get('position_title', 'N/A')}
 - Years of Experience: {credentials.get('years_experience', 'N/A')}
+- NPI Verified: {'Yes' if credentials.get('npi_verified') else 'No'}
 """
     
     # Get document context
     doc_context = ""
     if gen_request.document_type == "irb":
         doc = await db.irb_protocols.find_one(
-            {"protocol_id": gen_request.document_id, "user_id": user["user_id"]},
+            {"protocol_id": gen_request.document_id, "$or": [
+                {"user_id": user["user_id"]},
+                {"collaborators.user_id": user["user_id"]}
+            ]},
             {"_id": 0}
         )
         if doc:
@@ -674,7 +1122,10 @@ Current Sections:
 """
     elif gen_request.document_type == "grant":
         doc = await db.grants.find_one(
-            {"grant_id": gen_request.document_id, "user_id": user["user_id"]},
+            {"grant_id": gen_request.document_id, "$or": [
+                {"user_id": user["user_id"]},
+                {"collaborators.user_id": user["user_id"]}
+            ]},
             {"_id": 0}
         )
         if doc:
@@ -693,7 +1144,6 @@ Current Sections:
 - Specific Aims: {doc.get('specific_aims', 'Not yet written')[:500] if doc.get('specific_aims') else 'Not yet written'}
 - Significance: {doc.get('significance', 'Not yet written')[:500] if doc.get('significance') else 'Not yet written'}
 """
-            # If custom grant, get requirements
             if doc.get('custom_grant_id'):
                 custom = await db.custom_grants.find_one(
                     {"custom_grant_id": doc['custom_grant_id']},
@@ -732,7 +1182,6 @@ Custom Grant Requirements:
     
     prompt = section_prompts.get(gen_request.section, f"Write the {gen_request.section} section for this document.")
     
-    # Add any additional context
     if gen_request.context:
         prompt += f"\n\nAdditional context from the user: {gen_request.context}"
     
@@ -770,7 +1219,10 @@ async def export_irb_docx(protocol_id: str, request: Request):
     user = await get_current_user(request)
     
     protocol = await db.irb_protocols.find_one(
-        {"protocol_id": protocol_id, "user_id": user["user_id"]},
+        {"protocol_id": protocol_id, "$or": [
+            {"user_id": user["user_id"]},
+            {"collaborators.user_id": user["user_id"]}
+        ]},
         {"_id": 0}
     )
     
@@ -793,11 +1245,12 @@ async def export_irb_docx(protocol_id: str, request: Request):
     doc.add_paragraph(f"Protocol ID: {protocol_id}")
     doc.add_paragraph(f"Study Type: {protocol.get('study_type', 'N/A').replace('_', ' ').title()}")
     doc.add_paragraph(f"Status: {protocol.get('status', 'Draft').title()}")
+    doc.add_paragraph(f"Version: {protocol.get('current_version', 1)}")
     
     if credentials:
-        doc.add_paragraph(f"Principal Investigator: {credentials.get('position_title', '')} at {credentials.get('institution', '')}")
+        doc.add_paragraph(f"Principal Investigator: {credentials.get('npi_provider_name') or credentials.get('position_title', '')} at {credentials.get('institution', '')}")
         doc.add_paragraph(f"Department: {credentials.get('department', '')}")
-        doc.add_paragraph(f"NPI: {credentials.get('npi_number', '')}")
+        doc.add_paragraph(f"NPI: {credentials.get('npi_number', '')} {'(Verified)' if credentials.get('npi_verified') else ''}")
     
     doc.add_paragraph("")
     
@@ -839,7 +1292,10 @@ async def export_irb_pdf(protocol_id: str, request: Request):
     user = await get_current_user(request)
     
     protocol = await db.irb_protocols.find_one(
-        {"protocol_id": protocol_id, "user_id": user["user_id"]},
+        {"protocol_id": protocol_id, "$or": [
+            {"user_id": user["user_id"]},
+            {"collaborators.user_id": user["user_id"]}
+        ]},
         {"_id": 0}
     )
     
@@ -882,9 +1338,10 @@ async def export_irb_pdf(protocol_id: str, request: Request):
     story.append(Paragraph(f"Protocol ID: {protocol_id}", styles['Normal']))
     story.append(Paragraph(f"Study Type: {protocol.get('study_type', 'N/A').replace('_', ' ').title()}", styles['Normal']))
     story.append(Paragraph(f"Status: {protocol.get('status', 'Draft').title()}", styles['Normal']))
+    story.append(Paragraph(f"Version: {protocol.get('current_version', 1)}", styles['Normal']))
     
     if credentials:
-        story.append(Paragraph(f"Principal Investigator: {credentials.get('position_title', '')} at {credentials.get('institution', '')}", styles['Normal']))
+        story.append(Paragraph(f"Principal Investigator: {credentials.get('npi_provider_name') or credentials.get('position_title', '')} at {credentials.get('institution', '')}", styles['Normal']))
         story.append(Paragraph(f"Department: {credentials.get('department', '')}", styles['Normal']))
     
     story.append(Spacer(1, 0.3*inch))
@@ -905,7 +1362,6 @@ async def export_irb_pdf(protocol_id: str, request: Request):
     for heading, key in sections:
         story.append(Paragraph(heading, heading_style))
         content = protocol.get(key) or "[Section not yet completed]"
-        # Clean content for PDF
         content = content.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
         story.append(Paragraph(content, styles['Normal']))
     
@@ -927,7 +1383,10 @@ async def export_grant_docx(grant_id: str, request: Request):
     user = await get_current_user(request)
     
     grant = await db.grants.find_one(
-        {"grant_id": grant_id, "user_id": user["user_id"]},
+        {"grant_id": grant_id, "$or": [
+            {"user_id": user["user_id"]},
+            {"collaborators.user_id": user["user_id"]}
+        ]},
         {"_id": 0}
     )
     
@@ -958,9 +1417,10 @@ async def export_grant_docx(grant_id: str, request: Request):
     # Grant info
     doc.add_paragraph(f"Grant Type: {grant_type_names.get(grant.get('grant_type'), grant.get('grant_type'))}")
     doc.add_paragraph(f"Status: {grant.get('status', 'Draft').title()}")
+    doc.add_paragraph(f"Version: {grant.get('current_version', 1)}")
     
     if credentials:
-        doc.add_paragraph(f"Principal Investigator: {credentials.get('position_title', '')} at {credentials.get('institution', '')}")
+        doc.add_paragraph(f"Principal Investigator: {credentials.get('npi_provider_name') or credentials.get('position_title', '')} at {credentials.get('institution', '')}")
         doc.add_paragraph(f"Department: {credentials.get('department', '')}")
     
     doc.add_paragraph("")
@@ -1001,7 +1461,10 @@ async def export_grant_pdf(grant_id: str, request: Request):
     user = await get_current_user(request)
     
     grant = await db.grants.find_one(
-        {"grant_id": grant_id, "user_id": user["user_id"]},
+        {"grant_id": grant_id, "$or": [
+            {"user_id": user["user_id"]},
+            {"collaborators.user_id": user["user_id"]}
+        ]},
         {"_id": 0}
     )
     
@@ -1052,9 +1515,10 @@ async def export_grant_pdf(grant_id: str, request: Request):
     # Grant info
     story.append(Paragraph(f"Grant Type: {grant_type_names.get(grant.get('grant_type'), grant.get('grant_type'))}", styles['Normal']))
     story.append(Paragraph(f"Status: {grant.get('status', 'Draft').title()}", styles['Normal']))
+    story.append(Paragraph(f"Version: {grant.get('current_version', 1)}", styles['Normal']))
     
     if credentials:
-        story.append(Paragraph(f"Principal Investigator: {credentials.get('position_title', '')} at {credentials.get('institution', '')}", styles['Normal']))
+        story.append(Paragraph(f"Principal Investigator: {credentials.get('npi_provider_name') or credentials.get('position_title', '')} at {credentials.get('institution', '')}", styles['Normal']))
     
     story.append(Spacer(1, 0.3*inch))
     
@@ -1094,18 +1558,30 @@ async def get_dashboard_stats(request: Request):
     """Get dashboard statistics"""
     user = await get_current_user(request)
     
-    irb_count = await db.irb_protocols.count_documents({"user_id": user["user_id"]})
-    grant_count = await db.grants.count_documents({"user_id": user["user_id"]})
+    irb_count = await db.irb_protocols.count_documents({"$or": [
+        {"user_id": user["user_id"]},
+        {"collaborators.user_id": user["user_id"]}
+    ]})
+    grant_count = await db.grants.count_documents({"$or": [
+        {"user_id": user["user_id"]},
+        {"collaborators.user_id": user["user_id"]}
+    ]})
     custom_grant_count = await db.custom_grants.count_documents({"user_id": user["user_id"]})
     
     # Get recent documents
     recent_irb = await db.irb_protocols.find(
-        {"user_id": user["user_id"]},
+        {"$or": [
+            {"user_id": user["user_id"]},
+            {"collaborators.user_id": user["user_id"]}
+        ]},
         {"_id": 0}
     ).sort("updated_at", -1).limit(3).to_list(3)
     
     recent_grants = await db.grants.find(
-        {"user_id": user["user_id"]},
+        {"$or": [
+            {"user_id": user["user_id"]},
+            {"collaborators.user_id": user["user_id"]}
+        ]},
         {"_id": 0}
     ).sort("updated_at", -1).limit(3).to_list(3)
     
