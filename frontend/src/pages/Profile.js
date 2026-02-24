@@ -16,11 +16,12 @@ import {
   User,
   Building2,
   Stethoscope,
-  Award,
   Save,
   CheckCircle,
   LogOut,
-  Loader2
+  Loader2,
+  AlertCircle,
+  Search
 } from 'lucide-react';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
@@ -74,6 +75,8 @@ export default function Profile() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [validatingNpi, setValidatingNpi] = useState(false);
+  const [npiValidation, setNpiValidation] = useState(null);
   const [credentials, setCredentials] = useState({
     npi_number: '',
     institution: '',
@@ -104,6 +107,12 @@ export default function Profile() {
               position_title: data.position_title || '',
               years_experience: data.years_experience?.toString() || ''
             });
+            if (data.npi_verified) {
+              setNpiValidation({
+                valid: true,
+                provider_name: data.npi_provider_name
+              });
+            }
           }
         }
       } catch (error) {
@@ -115,6 +124,45 @@ export default function Profile() {
 
     fetchCredentials();
   }, []);
+
+  const validateNpi = async () => {
+    if (!credentials.npi_number || credentials.npi_number.length !== 10) {
+      toast.error('Please enter a valid 10-digit NPI number');
+      return;
+    }
+
+    setValidatingNpi(true);
+    setNpiValidation(null);
+
+    try {
+      const response = await fetch(`${API}/npi/validate/${credentials.npi_number}`, {
+        credentials: 'include'
+      });
+      
+      if (response.ok) {
+        const data = await response.json();
+        setNpiValidation(data);
+        
+        if (data.valid) {
+          toast.success('NPI verified successfully!');
+          // Auto-fill some fields if available
+          if (data.specialty && !credentials.specialty) {
+            setCredentials(prev => ({ ...prev, specialty: data.specialty }));
+          }
+          if (data.organization && !credentials.institution) {
+            setCredentials(prev => ({ ...prev, institution: data.organization }));
+          }
+        } else {
+          toast.error(data.error || 'NPI not found in NPPES registry');
+        }
+      }
+    } catch (error) {
+      console.error('Error validating NPI:', error);
+      toast.error('Failed to validate NPI');
+    } finally {
+      setValidatingNpi(false);
+    }
+  };
 
   const handleSave = async () => {
     if (!credentials.npi_number || !credentials.institution || !credentials.department || !credentials.specialty) {
@@ -135,6 +183,10 @@ export default function Profile() {
       });
 
       if (response.ok) {
+        const data = await response.json();
+        if (data.npi_verified) {
+          setNpiValidation({ valid: true, provider_name: data.npi_provider_name });
+        }
         toast.success('Credentials saved successfully');
       } else {
         toast.error('Failed to save credentials');
@@ -219,7 +271,7 @@ export default function Profile() {
                   Physician Credentials
                 </CardTitle>
                 <CardDescription>
-                  Your credentials are used to personalize generated documents.
+                  Your credentials are used to personalize generated documents. NPI is validated against the NPPES registry.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
@@ -229,22 +281,78 @@ export default function Profile() {
                   </div>
                 ) : (
                   <>
-                    {/* NPI Number */}
+                    {/* NPI Number with Validation */}
                     <div className="space-y-2">
                       <Label htmlFor="npi" className="flex items-center gap-1">
                         NPI Number <span className="text-red-500">*</span>
                       </Label>
-                      <Input
-                        id="npi"
-                        placeholder="1234567890"
-                        value={credentials.npi_number}
-                        onChange={(e) => setCredentials({ ...credentials, npi_number: e.target.value })}
-                        className="font-mono tracking-wider"
-                        maxLength={10}
-                        data-testid="npi-input"
-                      />
+                      <div className="flex gap-2">
+                        <Input
+                          id="npi"
+                          placeholder="1234567890"
+                          value={credentials.npi_number}
+                          onChange={(e) => {
+                            setCredentials({ ...credentials, npi_number: e.target.value });
+                            setNpiValidation(null);
+                          }}
+                          className="font-mono tracking-wider flex-1"
+                          maxLength={10}
+                          data-testid="npi-input"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={validateNpi}
+                          disabled={validatingNpi || credentials.npi_number.length !== 10}
+                          className="rounded-full"
+                          data-testid="validate-npi-btn"
+                        >
+                          {validatingNpi ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Search className="h-4 w-4" />
+                          )}
+                          <span className="ml-2 hidden sm:inline">Verify NPI</span>
+                        </Button>
+                      </div>
+                      
+                      {/* NPI Validation Result */}
+                      {npiValidation && (
+                        <div className={`flex items-start gap-2 p-3 rounded-lg ${
+                          npiValidation.valid 
+                            ? 'bg-teal-50 border border-teal-200' 
+                            : 'bg-red-50 border border-red-200'
+                        }`}>
+                          {npiValidation.valid ? (
+                            <>
+                              <CheckCircle className="h-5 w-5 text-teal-600 flex-shrink-0 mt-0.5" />
+                              <div>
+                                <p className="font-medium text-teal-900">NPI Verified</p>
+                                {npiValidation.provider_name && (
+                                  <p className="text-sm text-teal-700">{npiValidation.provider_name}</p>
+                                )}
+                                {npiValidation.specialty && (
+                                  <p className="text-sm text-teal-600">{npiValidation.specialty}</p>
+                                )}
+                                {npiValidation.address && (
+                                  <p className="text-xs text-teal-600">{npiValidation.address}</p>
+                                )}
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+                              <div>
+                                <p className="font-medium text-red-900">Verification Failed</p>
+                                <p className="text-sm text-red-700">{npiValidation.error}</p>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
+                      
                       <p className="text-xs text-slate-500">
-                        10-digit National Provider Identifier
+                        10-digit National Provider Identifier - Validated via NPPES Registry
                       </p>
                     </div>
 

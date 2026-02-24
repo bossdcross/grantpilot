@@ -58,7 +58,7 @@ export default function DashboardLayout({ children }) {
             <FileText className="h-5 w-5 text-white" />
           </div>
           <span className="font-bold text-lg text-slate-900" style={{ fontFamily: 'Chivo, sans-serif' }}>
-            Open Evidence
+            ProtocolForge
           </span>
         </Link>
       </div>
@@ -139,7 +139,7 @@ export default function DashboardLayout({ children }) {
           <div className="bg-slate-900 p-2 rounded-lg">
             <FileText className="h-4 w-4 text-white" />
           </div>
-          <span className="font-bold text-slate-900">Open Evidence</span>
+          <span className="font-bold text-slate-900">ProtocolForge</span>
         </div>
         
         <div className="flex items-center gap-2">
