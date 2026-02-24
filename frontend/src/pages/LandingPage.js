@@ -2,14 +2,16 @@ import { motion } from 'framer-motion';
 import { useAuth } from '../contexts/AuthContext';
 import { Button } from '../components/ui/button';
 import { 
-  FileText, 
+  Plane, 
   Award, 
   CheckCircle, 
   ArrowRight,
   Sparkles,
   Shield,
   Clock,
-  Download
+  Download,
+  BookOpen,
+  Search
 } from 'lucide-react';
 
 export default function LandingPage() {
@@ -17,19 +19,19 @@ export default function LandingPage() {
 
   const features = [
     {
-      icon: <FileText className="h-6 w-6" />,
-      title: 'IRB Protocol Generator',
-      description: 'Create comprehensive IRB protocols with AI assistance. All standard sections included.'
+      icon: <BookOpen className="h-6 w-6" />,
+      title: 'Evidence-Based Writing',
+      description: 'AI searches published medical literature to back every claim with real citations.'
     },
     {
       icon: <Award className="h-6 w-6" />,
-      title: 'Grant Applications',
-      description: 'NIH R01, R21, K Awards, NSF, and Foundation grants. Upload custom requirements too.'
+      title: 'Template Library',
+      description: 'NIH, Stanford, Harvard templates with all standard sections pre-formatted.'
     },
     {
       icon: <Sparkles className="h-6 w-6" />,
-      title: 'AI-Powered Writing',
-      description: 'GPT-5.2 generates professional content tailored to your credentials and research.'
+      title: 'AI Research Assistant',
+      description: 'Chat with AI to refine your writing, find evidence, and improve methodology.'
     },
     {
       icon: <Download className="h-6 w-6" />,
@@ -40,18 +42,16 @@ export default function LandingPage() {
 
   const benefits = [
     { icon: <Clock className="h-5 w-5" />, text: 'Save 40+ hours per application' },
-    { icon: <Shield className="h-5 w-5" />, text: 'HIPAA-compliant platform' },
-    { icon: <CheckCircle className="h-5 w-5" />, text: 'Based on NIH 2025 guidelines' }
+    { icon: <Shield className="h-5 w-5" />, text: 'Evidence from published research' },
+    { icon: <CheckCircle className="h-5 w-5" />, text: 'NIH 2025 compliant templates' }
   ];
 
   const handleAppleSignIn = () => {
-    // Apple Sign-In placeholder - requires Apple Developer account setup
     alert('Apple Sign-In coming soon! Please use Google Sign-In for now.');
   };
 
   const handleInstitutionalSignIn = () => {
-    // Institutional SSO placeholder
-    alert('Institutional Sign-In requires partnership setup. Contact your institution administrator or reach out to support@protocolforge.com');
+    alert('Institutional Sign-In requires partnership setup. Contact your institution administrator.');
   };
 
   return (
@@ -61,16 +61,16 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center gap-2">
-              <div className="bg-slate-900 p-2 rounded-lg">
-                <FileText className="h-5 w-5 text-white" />
+              <div className="bg-indigo-600 p-2 rounded-lg">
+                <Plane className="h-5 w-5 text-white" />
               </div>
               <span className="font-bold text-xl text-slate-900" style={{ fontFamily: 'Chivo, sans-serif' }}>
-                ProtocolForge
+                GrantPilot
               </span>
             </div>
             <Button 
               onClick={login}
-              className="bg-slate-900 text-white hover:bg-slate-800 rounded-full px-6"
+              className="bg-indigo-600 text-white hover:bg-indigo-700 rounded-full px-6"
               data-testid="nav-login-btn"
             >
               Get Started
@@ -88,24 +88,27 @@ export default function LandingPage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5 }}
             >
+              <div className="inline-flex items-center gap-2 bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full text-sm font-medium mb-6">
+                <Search className="h-4 w-4" />
+                Powered by Published Evidence
+              </div>
               <h1 
                 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-slate-900 leading-tight"
                 style={{ fontFamily: 'Chivo, sans-serif', letterSpacing: '-0.02em' }}
               >
-                AI-Powered IRB Protocols & Grant Applications
+                Evidence-Based IRB & Grant Writing
               </h1>
               <p className="mt-6 text-lg text-slate-600 max-w-xl">
-                Transform your research credentials into professionally written IRB protocols 
-                and grant applications. Powered by GPT-5.2, designed for physicians and medical researchers.
+                Draft IRB protocols and grant applications backed by real published evidence. 
+                AI searches medical literature to cite relevant studies and strengthen your proposals.
               </p>
               
               <div className="mt-8 space-y-4">
-                {/* Primary CTA */}
                 <div className="flex flex-wrap gap-4">
                   <Button 
                     onClick={login}
                     size="lg"
-                    className="bg-slate-900 text-white hover:bg-slate-800 rounded-full px-8 py-6 text-lg"
+                    className="bg-indigo-600 text-white hover:bg-indigo-700 rounded-full px-8 py-6 text-lg"
                     data-testid="hero-google-btn"
                   >
                     <svg className="h-5 w-5 mr-2" viewBox="0 0 24 24">
@@ -118,7 +121,6 @@ export default function LandingPage() {
                   </Button>
                 </div>
                 
-                {/* Alternative sign-in options */}
                 <div className="flex flex-wrap gap-3">
                   <Button 
                     onClick={handleAppleSignIn}
@@ -150,7 +152,7 @@ export default function LandingPage() {
               <div className="mt-10 flex flex-wrap gap-6">
                 {benefits.map((benefit, index) => (
                   <div key={index} className="flex items-center gap-2 text-slate-600">
-                    <span className="text-teal-600">{benefit.icon}</span>
+                    <span className="text-indigo-600">{benefit.icon}</span>
                     <span className="text-sm">{benefit.text}</span>
                   </div>
                 ))}
@@ -163,24 +165,32 @@ export default function LandingPage() {
               transition={{ duration: 0.5, delay: 0.2 }}
               className="relative hidden lg:block"
             >
-              <div className="relative rounded-2xl overflow-hidden shadow-2xl">
-                <img 
-                  src="https://images.unsplash.com/photo-1652787542567-f86c0b4c0269?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NjV8MHwxfHNlYXJjaHw0fHxtZWRpY2FsJTIwcmVzZWFyY2hlciUyMHdyaXRpbmd8ZW58MHx8fHwxNzcxODU5OTkzfDA&ixlib=rb-4.1.0&q=85"
-                  alt="Medical researcher writing"
-                  className="w-full h-auto"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-white/80 to-transparent" />
+              <div className="relative rounded-2xl overflow-hidden shadow-2xl bg-slate-900 p-6">
+                <div className="flex items-center gap-2 mb-4">
+                  <div className="w-3 h-3 rounded-full bg-red-500"></div>
+                  <div className="w-3 h-3 rounded-full bg-yellow-500"></div>
+                  <div className="w-3 h-3 rounded-full bg-green-500"></div>
+                </div>
+                <div className="space-y-3 font-mono text-sm">
+                  <div className="text-slate-400">// Evidence Search</div>
+                  <div className="text-indigo-400">query: "efficacy of immunotherapy in NSCLC"</div>
+                  <div className="text-slate-400 mt-4">// Found 8 relevant studies</div>
+                  <div className="text-green-400">✓ KEYNOTE-024 Trial (NEJM 2016)</div>
+                  <div className="text-green-400">✓ CheckMate 057 (Lancet 2015)</div>
+                  <div className="text-green-400">✓ PACIFIC Trial (NEJM 2018)</div>
+                  <div className="text-slate-400 mt-4">// Synthesizing evidence...</div>
+                  <div className="text-white">Ready to draft Background section</div>
+                </div>
               </div>
               
-              {/* Floating card */}
               <div className="absolute -bottom-6 -left-6 bg-white rounded-xl shadow-lg p-4 border border-slate-200">
                 <div className="flex items-center gap-3">
-                  <div className="bg-teal-100 p-2 rounded-lg">
-                    <CheckCircle className="h-5 w-5 text-teal-600" />
+                  <div className="bg-green-100 p-2 rounded-lg">
+                    <CheckCircle className="h-5 w-5 text-green-600" />
                   </div>
                   <div>
-                    <p className="text-sm font-medium text-slate-900">NPI Verified</p>
-                    <p className="text-xs text-slate-500">NPPES Registry</p>
+                    <p className="text-sm font-medium text-slate-900">8 Citations Found</p>
+                    <p className="text-xs text-slate-500">From PubMed & trials</p>
                   </div>
                 </div>
               </div>
@@ -193,14 +203,11 @@ export default function LandingPage() {
       <section className="py-20 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
-            <h2 
-              className="text-3xl sm:text-4xl font-bold text-slate-900"
-              style={{ fontFamily: 'Chivo, sans-serif' }}
-            >
-              Everything You Need
+            <h2 className="text-3xl sm:text-4xl font-bold text-slate-900" style={{ fontFamily: 'Chivo, sans-serif' }}>
+              Research-Backed Writing
             </h2>
             <p className="mt-4 text-lg text-slate-600 max-w-2xl mx-auto">
-              From IRB protocols to NIH grants, create professional research documents in minutes.
+              Every section of your protocol or grant is informed by real published evidence.
             </p>
           </div>
 
@@ -214,46 +221,44 @@ export default function LandingPage() {
                 viewport={{ once: true }}
                 className="bg-slate-50 rounded-xl p-6 hover:shadow-md transition-shadow border border-slate-100"
               >
-                <div className="bg-blue-100 w-12 h-12 rounded-lg flex items-center justify-center text-blue-600 mb-4">
+                <div className="bg-indigo-100 w-12 h-12 rounded-lg flex items-center justify-center text-indigo-600 mb-4">
                   {feature.icon}
                 </div>
                 <h3 className="text-lg font-semibold text-slate-900 mb-2" style={{ fontFamily: 'Chivo, sans-serif' }}>
                   {feature.title}
                 </h3>
-                <p className="text-slate-600 text-sm">
-                  {feature.description}
-                </p>
+                <p className="text-slate-600 text-sm">{feature.description}</p>
               </motion.div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Grant Types Section */}
+      {/* Template Library Section */}
       <section className="py-20 bg-slate-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid lg:grid-cols-2 gap-12 items-center">
             <div>
-              <h2 
-                className="text-3xl sm:text-4xl font-bold text-slate-900 mb-6"
-                style={{ fontFamily: 'Chivo, sans-serif' }}
-              >
-                Supported Grant Types
+              <h2 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-6" style={{ fontFamily: 'Chivo, sans-serif' }}>
+                Professional Template Library
               </h2>
               <div className="space-y-4">
                 {[
-                  { name: 'NIH R01', desc: 'Research Project Grant - Full proposals up to 12 pages' },
-                  { name: 'NIH R21', desc: 'Exploratory/Developmental Research Grant' },
-                  { name: 'NIH K Awards', desc: 'Career Development Awards for researchers' },
-                  { name: 'NSF Grants', desc: 'National Science Foundation research funding' },
-                  { name: 'Foundation Grants', desc: 'Private foundation and nonprofit funding' },
-                  { name: 'Custom Grants', desc: 'Upload your own grant requirements' }
-                ].map((grant, index) => (
+                  { name: 'NIH Clinical Trial', desc: 'Phase 2/3 trials with IND/IDE requirements', source: 'NIH IRBO' },
+                  { name: 'Stanford Behavioral', desc: 'Social and behavioral research template', source: 'Stanford IRB' },
+                  { name: 'Harvard Observational', desc: 'Epidemiological and observational studies', source: 'Harvard CUHS' },
+                  { name: 'NIH R01', desc: 'Full research project grant (12 pages)', source: 'NIH' },
+                  { name: 'NIH R21', desc: 'Exploratory/developmental research', source: 'NIH' },
+                  { name: 'NSF Research', desc: 'National Science Foundation format', source: 'NSF' }
+                ].map((template, index) => (
                   <div key={index} className="flex items-start gap-3 p-4 bg-white rounded-lg border border-slate-200">
-                    <CheckCircle className="h-5 w-5 text-teal-600 mt-0.5 flex-shrink-0" />
-                    <div>
-                      <p className="font-medium text-slate-900">{grant.name}</p>
-                      <p className="text-sm text-slate-600">{grant.desc}</p>
+                    <CheckCircle className="h-5 w-5 text-indigo-600 mt-0.5 flex-shrink-0" />
+                    <div className="flex-1">
+                      <div className="flex items-center justify-between">
+                        <p className="font-medium text-slate-900">{template.name}</p>
+                        <span className="text-xs text-indigo-600 bg-indigo-50 px-2 py-1 rounded">{template.source}</span>
+                      </div>
+                      <p className="text-sm text-slate-600">{template.desc}</p>
                     </div>
                   </div>
                 ))}
@@ -261,8 +266,8 @@ export default function LandingPage() {
             </div>
             <div className="relative">
               <img 
-                src="https://images.unsplash.com/photo-1748280317551-affaec88027d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NjV8MHwxfHNlYXJjaHwxfHxtZWRpY2FsJTIwcmVzZWFyY2hlciUyMHdyaXRpbmd8ZW58MHx8fHwxNzcxODU5OTkzfDA&ixlib=rb-4.1.0&q=85"
-                alt="Scientist writing notes"
+                src="https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?w=800"
+                alt="Medical research"
                 className="rounded-2xl shadow-xl"
               />
             </div>
@@ -271,21 +276,18 @@ export default function LandingPage() {
       </section>
 
       {/* CTA Section */}
-      <section className="py-20 bg-slate-900">
+      <section className="py-20 bg-indigo-600">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <h2 
-            className="text-3xl sm:text-4xl font-bold text-white mb-6"
-            style={{ fontFamily: 'Chivo, sans-serif' }}
-          >
-            Start Writing Better Research Documents Today
+          <h2 className="text-3xl sm:text-4xl font-bold text-white mb-6" style={{ fontFamily: 'Chivo, sans-serif' }}>
+            Start Writing Evidence-Based Documents Today
           </h2>
-          <p className="text-slate-400 text-lg mb-8 max-w-2xl mx-auto">
-            Join physicians and researchers who are saving hours on their IRB protocols and grant applications.
+          <p className="text-indigo-100 text-lg mb-8 max-w-2xl mx-auto">
+            Join researchers using AI to find evidence and write stronger IRB protocols and grant applications.
           </p>
           <Button 
             onClick={login}
             size="lg"
-            className="bg-white text-slate-900 hover:bg-slate-100 rounded-full px-8 py-6 text-lg"
+            className="bg-white text-indigo-600 hover:bg-indigo-50 rounded-full px-8 py-6 text-lg"
             data-testid="cta-get-started-btn"
           >
             Get Started Free
@@ -299,14 +301,12 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="bg-slate-900 p-2 rounded-lg">
-                <FileText className="h-4 w-4 text-white" />
+              <div className="bg-indigo-600 p-2 rounded-lg">
+                <Plane className="h-4 w-4 text-white" />
               </div>
-              <span className="font-semibold text-slate-900">ProtocolForge</span>
+              <span className="font-semibold text-slate-900">GrantPilot</span>
             </div>
-            <p className="text-sm text-slate-500">
-              © 2025 ProtocolForge. All rights reserved.
-            </p>
+            <p className="text-sm text-slate-500">© 2025 GrantPilot. All rights reserved.</p>
           </div>
         </div>
       </footer>
